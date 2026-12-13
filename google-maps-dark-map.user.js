@@ -2,7 +2,7 @@
 // @name        Google Maps Dark Map
 // @namespace   Violentmonkey Scripts
 // @icon        https://www.google.com/images/branding/product/ico/web_maps_icon_32dp.ico
-// @version     1.0.4
+// @version     1.0.5
 //
 // @match       https://www.google.com/maps*
 // @match       https://www.google.com.tw/maps*
@@ -28,9 +28,13 @@
       new URLSearchParams(location.search).get('output') === 'embed') return;
 
   const DARK_ROAD = 'ROADMAP_DARK';
+  const DARK_TRANSIT = 'TRANSIT_FOCUSED_DARK';
+  const ROAD_LAYER_TYPE = 10;
+  const TRANSIT_LAYER_TYPE = 2;
   const darkBackground = [24 / 255, 37 / 255, 55 / 255, 1];
   const log = msg => console.info('[gmaps-native] ' + msg);
   const matches = (fn, signature) => typeof fn === 'function' && signature.test(Function.prototype.toString.call(fn));
+  const usesDarkLoadingBackground = style => style === DARK_ROAD || style === DARK_TRANSIT;
 
   function darkenEmptyDocument() {
     // The document can paint before the Maps bundle creates the viewport.
@@ -103,7 +107,7 @@
 
       native.callMethod = function (request, ...args) {
         const result = Reflect.apply(call, this, [request, ...args]);
-        if (active && this === native && native.NV === DARK_ROAD) {
+        if (active && this === native && usesDarkLoadingBackground(native.NV)) {
           try {
             if (api.A(request, 20)) paint();
           } catch (_) {
@@ -114,7 +118,7 @@
         return result;
       };
       attached.add(native);
-      if (native.NV === DARK_ROAD) paint();
+      if (usesDarkLoadingBackground(native.NV)) paint();
     }
 
     prototype.get = function (...args) {
@@ -133,7 +137,7 @@
     const layerStyle = api?.dAb;
     const defaultPalette = api?.Lyc;
     if (!matches(makeRoadTiles, /"RoadmapSatellite".*"RoadmapDark".*"Roadmap"/) ||
-        !matches(layerStyle, /getType\(\).*case 10:/) ||
+        !matches(layerStyle, /getType\(\).*case 2:.*case 10:/) ||
         !matches(defaultPalette, /"ROADMAP_DARK".*"ROADMAP"/)) return false;
 
     // Leave APP_OPTIONS and the app theme alone. Select Google's dark style
@@ -142,7 +146,8 @@
       return Reflect.apply(makeRoadTiles, this, [options, satellite, satellite ? dark : true, ...args]);
     };
     api.dAb = function (layer, dark) {
-      return Reflect.apply(layerStyle, this, [layer, layer.getType() === 10 || dark]);
+      const type = layer.getType();
+      return Reflect.apply(layerStyle, this, [layer, type === ROAD_LAYER_TYPE || type === TRANSIT_LAYER_TYPE || dark]);
     };
     api.Lyc = () => DARK_ROAD;
 

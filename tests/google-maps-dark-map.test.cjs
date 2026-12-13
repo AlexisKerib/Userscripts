@@ -9,8 +9,10 @@ const vm = require('node:vm');
 const source = readFileSync(path.join(__dirname, '..', 'google-maps-dark-map.user.js'), 'utf8');
 const uiSource = readFileSync(path.join(__dirname, '..', 'google-maps-dark-ui.user.js'), 'utf8');
 const darkRoad = 'ROADMAP_DARK';
+const darkTransit = 'TRANSIT_FOCUSED_DARK';
 const darkColor = [24 / 255, 37 / 255, 55 / 255, 1];
 const road = { getType: () => 10 };
+const transit = { getType: () => 2 };
 const terrain = { getType: () => 4 };
 const camera = { field: 8 };
 
@@ -30,7 +32,12 @@ function boot({ delayed = false, readOnly = false, rejectsPaint = false,
   const api = {
     Qu: key, fv: Factory, A: inspect,
     w8b(options, satellite, dark) { return satellite ? "RoadmapSatellite" : dark ? "RoadmapDark" : "Roadmap"; },
-    dAb(layer, dark) { switch (layer.getType()) { case 10: return dark ? 'dark roads' : 'roads'; case 4: return 'terrain'; } },
+    dAb(layer, dark) {
+      switch (layer.getType()) { case 2: return dark ? 'TransitFocusedDark' : 'TransitFocused'; case 10: return dark ? 'RoadmapDark' : 'Roadmap';
+        case 4: return dark ? 'TerrainDark' : 'Terrain';
+        default: return null;
+      }
+    },
     Lyc() { return options[81] ? "ROADMAP_DARK" : "ROADMAP"; },
   };
   const window = { _: delayed ? undefined : api, APP_OPTIONS: options, addEventListener() {} };
@@ -81,12 +88,31 @@ test('uses dark road entries without changing the app theme or other modes', () 
   assert.equal(window.APP_OPTIONS[81], 0);
   assert.equal(api.w8b(null, false, false), 'RoadmapDark');
   assert.equal(api.w8b(null, true, false), 'RoadmapSatellite');
-  assert.equal(api.dAb(road, false), 'dark roads');
-  assert.equal(api.dAb(terrain, false), 'terrain');
+  assert.equal(api.dAb(road, false), 'RoadmapDark');
+  assert.equal(api.dAb(terrain, false), 'Terrain');
+  assert.equal(api.dAb(terrain, true), 'TerrainDark');
   assert.equal(api.Lyc(), darkRoad);
   assert.match(styles[0], /html:not\(:has\(\.Qyw4Zb\)\)/);
   assert.match(styles[1], /\.R1jM9c > \.Xq6CCb/);
   assert.doesNotMatch(styles[1], /canvas|filter|pointer-events/);
+});
+
+test('picks native dark tiles with the public transport layer on', () => {
+  const { api, options } = boot();
+  assert.equal(api.dAb(transit, false), 'TransitFocusedDark');
+  assert.equal(options[81], 0);
+});
+
+test('sets the dark loading color when opening or switching to the transit style', () => {
+  const { native, factory, calls, changeStyle } = boot();
+  native.NV = darkTransit;
+  factory.get();
+  changeStyle('TERRAIN_VECTOR_CLIENT');
+  changeStyle(darkRoad);
+  changeStyle(darkTransit);
+  assert.deepEqual(calls.filter(call => call.field === 37).map(call => call.rgba),
+    [darkColor, darkColor, darkColor]);
+  assert.deepEqual(calls.map(call => call.field), [37, 20, 20, 37, 20, 37]);
 });
 
 test('keeps non-Maps pages, embedded routes and child frames untouched', () => {
