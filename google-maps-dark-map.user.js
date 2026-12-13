@@ -2,7 +2,7 @@
 // @name        Google Maps Dark Map
 // @namespace   Violentmonkey Scripts
 // @icon        https://www.google.com/images/branding/product/ico/web_maps_icon_32dp.ico
-// @version     1.0.5
+// @version     1.0.6
 //
 // @match       https://www.google.com/maps*
 // @match       https://www.google.com.tw/maps*
@@ -66,23 +66,26 @@
   }
 
   function hookBackground(api) {
-    // In Maps 20261207.0, qsXHac owns the mapcore renderer with the
-    // SetBackgroundColor RPC (field 37). Leave the other factories alone.
-    const key = api.Qu;
-    const prototype = api.fv?.prototype;
-    const create = prototype?.get;
-    if (String(key) !== 'qsXHac' || !matches(create, /\.Ta\)\(.*\.Kw/) || typeof api.A !== 'function') {
+    const bridge = [
+      { key: api.Su, prototype: api.lv?.prototype, factory: /\.Ua\)\(.*?\.Hw/s, service: 'Hw',
+        style: 'HV', setter: 'aj', cache: 'HKa', color: /this\.HKa.*?,\s*37,/s },
+      { key: api.Qu, prototype: api.fv?.prototype, factory: /\.Ta\)\(.*?\.Kw/s, service: 'Kw',
+        style: 'NV', setter: 'Si', cache: 'UKa', color: /this\.UKa.*?,\s*37,/s },
+    ].find(({ key, prototype, factory }) => matches(prototype?.get, factory) && String(key) === 'qsXHac');
+    if (!bridge || typeof api.A !== 'function') {
       log('Native loading-background factory unavailable.');
       return;
     }
 
+    const { key, prototype, service, style, setter, cache, color } = bridge;
+    const create = prototype.get;
     const attached = new WeakSet();
     function attach(native) {
       if (attached.has(native)) return;
       const call = native?.callMethod;
-      const setColor = native?.Si;
-      if (typeof call !== 'function' || !matches(setColor, /this\.UKa.*?,37,/) ||
-          typeof native.UKa?.clone !== 'function') {
+      const setColor = native?.[setter];
+      if (typeof call !== 'function' || !matches(setColor, color) ||
+          typeof native[cache]?.clone !== 'function') {
         log('Native loading-background setter not recognised.');
         return;
       }
@@ -90,24 +93,22 @@
       let active = true;
       let painted = false;
       function paint() {
-        // Si retains its protobuf for renderer recovery. Use a copy so a later
-        // satellite or terrain renderer still recovers with Google's color.
-        const saved = native.UKa;
+        const saved = native[cache];
         active = false;
-        native.UKa = saved.clone();
+        native[cache] = saved.clone();
         try {
           setColor.call(native, darkBackground);
           if (!painted) log('Native roadway background set to #182537.');
           painted = true;
         } finally {
-          native.UKa = saved;
+          native[cache] = saved;
         }
         active = true;
       }
 
       native.callMethod = function (request, ...args) {
         const result = Reflect.apply(call, this, [request, ...args]);
-        if (active && this === native && usesDarkLoadingBackground(native.NV)) {
+        if (active && this === native && usesDarkLoadingBackground(native[style])) {
           try {
             if (api.A(request, 20)) paint();
           } catch (_) {
@@ -118,12 +119,12 @@
         return result;
       };
       attached.add(native);
-      if (usesDarkLoadingBackground(native.NV)) paint();
+      if (usesDarkLoadingBackground(native[style])) paint();
     }
 
     prototype.get = function (...args) {
       const renderer = Reflect.apply(create, this, args);
-      if (this.Kw === key) {
+      if (this[service] === key) {
         try { attach(renderer?.Bh); }
         catch (_) { log('Native loading-background setup failed for this renderer.'); }
       }
@@ -131,25 +132,43 @@
     };
   }
 
+  function findRoadStyles(api) {
+    const keys = {};
+    for (const key of Object.keys(api)) {
+      const { value: fn, writable } = Object.getOwnPropertyDescriptor(api, key);
+      if (!writable || typeof fn !== 'function') continue;
+      let role;
+      if (fn.length >= 3 && matches(fn, /"RoadmapSatellite".*?"RoadmapDark"\s*:\s*"Roadmap"/s)) {
+        role = 'tiles';
+      } else if (fn.length === 2 && matches(fn,
+        /switch\s*\([\w$]+\.getType\(\)\)\s*\{[^}]*case 2:\s*return ([\w$]+)\s*\?[^}]*case 10:\s*return \1\s*\?/)) {
+        role = 'layer';
+      } else if (fn.length === 0 && matches(fn, /\?\s*"ROADMAP_DARK"\s*:\s*"ROADMAP"/)) {
+        role = 'palette';
+      } else continue;
+      if (keys[role]) return;
+      keys[role] = key;
+    }
+    if (keys.tiles && keys.layer && keys.palette) return keys;
+  }
+
   function install() {
     const api = window._;
-    const makeRoadTiles = api?.w8b;
-    const layerStyle = api?.dAb;
-    const defaultPalette = api?.Lyc;
-    if (!matches(makeRoadTiles, /"RoadmapSatellite".*"RoadmapDark".*"Roadmap"/) ||
-        !matches(layerStyle, /getType\(\).*case 2:.*case 10:/) ||
-        !matches(defaultPalette, /"ROADMAP_DARK".*"ROADMAP"/)) return false;
+    const keys = api && findRoadStyles(api);
+    if (!keys) return false;
+    const makeRoadTiles = api[keys.tiles];
+    const layerStyle = api[keys.layer];
 
     // Leave APP_OPTIONS and the app theme alone. Select Google's dark style
     // only in the two road tile paths and in mapcore's default road palette.
-    api.w8b = function (options, satellite, dark, ...args) {
+    api[keys.tiles] = function (options, satellite, dark, ...args) {
       return Reflect.apply(makeRoadTiles, this, [options, satellite, satellite ? dark : true, ...args]);
     };
-    api.dAb = function (layer, dark) {
+    api[keys.layer] = function (layer, dark, ...args) {
       const type = layer.getType();
-      return Reflect.apply(layerStyle, this, [layer, type === ROAD_LAYER_TYPE || type === TRANSIT_LAYER_TYPE || dark]);
+      return Reflect.apply(layerStyle, this, [layer, type === ROAD_LAYER_TYPE || type === TRANSIT_LAYER_TYPE || dark, ...args]);
     };
-    api.Lyc = () => DARK_ROAD;
+    api[keys.palette] = () => DARK_ROAD;
 
     coverRoadPreview();
     try { hookBackground(api); }

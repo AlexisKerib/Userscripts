@@ -16,12 +16,18 @@ const transit = { getType: () => 2 };
 const terrain = { getType: () => 4 };
 const camera = { field: 8 };
 
-function boot({ delayed = false, readOnly = false, rejectsPaint = false,
+function field(request, index, rgba) {
+  Object.assign(request, { field: index, rgba: [...rgba] });
+  return request;
+}
+
+function boot({ delayed = false, readOnly = false, rejectsPaint = false, build = '20261207.0',
+  configure = () => {},
   inspect = (request, field) => request.field === field } = {}) {
   const events = new Map();
   const calls = [];
   const styles = [];
-  const options = Object.freeze({ 1: '20261207.0', 81: 0 });
+  const options = Object.freeze({ 1: build, 81: 0 });
   const key = 'qsXHac';
 
   // Mirror the current Maps bundle's entry points and request shape.
@@ -40,6 +46,7 @@ function boot({ delayed = false, readOnly = false, rejectsPaint = false,
     },
     Lyc() { return options[81] ? "ROADMAP_DARK" : "ROADMAP"; },
   };
+  configure(api);
   const window = { _: delayed ? undefined : api, APP_OPTIONS: options, addEventListener() {} };
   const document = {
     head: { append(style) { styles.push(style.textContent); } },
@@ -56,10 +63,6 @@ function boot({ delayed = false, readOnly = false, rejectsPaint = false,
     events.get('load')({ target: { localName: 'script', src: 'https://www.google.com/maps/_/js/main' } });
   }
   const originalBackground = { clone() { return { ...this }; } };
-  function field(request, index, rgba) {
-    Object.assign(request, { field: index, rgba: [...rgba] });
-    return request;
-  }
   const native = {
     NV: 'ROADMAP',
     UKa: originalBackground,
@@ -101,6 +104,81 @@ test('picks native dark tiles with the public transport layer on', () => {
   const { api, options } = boot();
   assert.equal(api.dAb(transit, false), 'TransitFocusedDark');
   assert.equal(options[81], 0);
+});
+
+function loadDecember9(api) {
+  api.m9b = api.w8b;
+  api.Czc = api.Lyc;
+  api.SAb = function (a, b) {
+    switch (a.getType()) {
+      case 11: return b ? 'AirQualityHeatmapDark' : 'AirQualityHeatmap';
+      case 2: return b ? 'TransitFocusedDark' : 'TransitFocused';
+      case 4: return b ? 'TerrainDark' : 'Terrain';
+      case 10: return b ? 'RoadmapDark' : 'Roadmap';
+      default: return null;
+    }
+  };
+  api.dAb = a => ({ latitude: a.lat, longitude: a.lng });
+  api.Su = { toString: () => 'qsXHac' };
+  api.lv = class {
+    constructor(key, build) { this.Hw = key; this.Ua = build; }
+    get(a) {
+      if (this.H) return this.H;
+      this.H = (0,this.Ua)(a);
+      assert.ok(this.Hw);
+      return this.H;
+    }
+  };
+  delete api.w8b;
+  delete api.Lyc;
+  delete api.Qu;
+  delete api.fv;
+}
+
+test('finds road and transit styles after Maps reassigns the exported names', () => {
+  const { api, options } = boot({ delayed: true, build: '20261209.0', configure: loadDecember9 });
+  assert.equal(api.m9b(null, false, false), 'RoadmapDark');
+  assert.equal(api.m9b(null, true, false), 'RoadmapSatellite');
+  assert.equal(api.SAb(road, false), 'RoadmapDark');
+  assert.equal(api.SAb(transit, false), 'TransitFocusedDark');
+  assert.equal(api.SAb(terrain, false), 'Terrain');
+  assert.equal(api.SAb({ getType: () => 11 }, false), 'AirQualityHeatmap');
+  assert.equal(api.Czc(), darkRoad);
+  assert.equal(options[81], 0);
+  assert.deepEqual(api.dAb({ lat: 25, lng: 121 }), { latitude: 25, longitude: 121 });
+});
+
+test('repaints the December 9 renderer only for dark road and transit styles', () => {
+  const { api, calls, originalBackground } = boot({ build: '20261209.0', configure: loadDecember9 });
+  const native = {
+    HV: darkTransit,
+    HKa: originalBackground,
+    callMethod(request) { calls.push(request); },
+    aj(rgba) {
+      const message = this.HKa;
+      this.callMethod(field(message, 37, rgba));
+    },
+  };
+  const factory = new api.lv(api.Su, () => ({ Bh: native }));
+  factory.get();
+  native.HV = 'ROADMAP_SATELLITE';
+  native.callMethod({ field: 20 });
+  native.HV = darkRoad;
+  native.callMethod({ field: 20 });
+  assert.deepEqual(calls.map(call => call.field), [37, 20, 20, 37]);
+  assert.deepEqual(calls[0].rgba, darkColor);
+  assert.equal(native.HKa, originalBackground);
+  assert.equal(originalBackground.field, undefined);
+});
+
+test('leaves all styles untouched when the layer selector is ambiguous', () => {
+  const { api, styles } = boot({ configure(api) {
+    api.otherSelector = api.dAb;
+  } });
+  assert.equal(api.w8b(null, false, false), 'Roadmap');
+  assert.equal(api.dAb(road, false), 'Roadmap');
+  assert.equal(api.Lyc(), 'ROADMAP');
+  assert.equal(styles.length, 1);
 });
 
 test('sets the dark loading color when opening or switching to the transit style', () => {
