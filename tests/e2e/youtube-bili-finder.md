@@ -1,0 +1,14 @@
+# YouTube Finder
+
+Target: `youtube-bili-finder.user.js`. Follow the [shared protocol](../../docs/live-verification.md). Use a public YouTube video with an independently confirmed Bilibili mirror and a plausible different episode. Record the YouTube video ID, both BVs and the basis for identifying the mirror before running the cases. Use a disposable browser profile or test bindings; do not replace a user's binding or grant a new model endpoint for a test without authorization.
+
+| Check | Action | Expected |
+|---|---|---|
+| R-YBF-01 | With Finder alone and automatic matching off, open its search menu and compare the mirror with the other episode. Retry one enabled search source. | The panel renders on YouTube. The real covers and available evidence can be compared; a lookalike is not automatically bound. Retrying one source leaves the other sources' results in place. |
+| R-YBF-02 | Start a search, navigate to a different video in the same tab, then run Finder on that video. | The earlier search cannot bind the new video. The next search uses the current video's title, cover, and video ID. |
+| R-YBF-03 | With the player alone, verify it can load the known Bilibili video. Then enable Finder too, confirm the mirror with danmaku hidden, and reload. Run with both supported player versions when the handoff changes. | Finder imports the chosen BV, closes its panel and enables danmaku. Reload restores the same binding. Record the player version and actual danmaku result; Finder's success toast alone is not proof of playback. |
+| R-YBF-04 | Review a match with an existing disposable binding. Close the candidate panel without confirming; then try confirmation with the player unavailable. | Closing the panel does not replace the binding. On a failed handoff the original binding remains and Finder shows a retryable error. |
+| R-YBF-05 | Test with the model off and with an authorized local Magpie endpoint. If a remote endpoint is in scope, decline approval on an unapproved HTTPS URL; inspect only non-secret request fields. | Manual matching remains available. An unapproved remote endpoint receives no decision request. Model input contains public video fields and comparison scores, not raw captions, descriptions, images or media. |
+| R-YBF-06 | In test storage, export a confirmed channel mapping, import it into an empty test profile and import it again. Then try a file that conflicts with the mapping. | The mapping round trips without copying model settings or video bindings. Reimport is a duplicate; a conflict does not overwrite the existing mapping. |
+
+Run only the affected rows. For handoff changes, compare both scripts off, Finder alone, player alone and both on. Treat a missing public sample, required player version or authorized model endpoint as a blocker for the affected case.

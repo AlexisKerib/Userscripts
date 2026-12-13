@@ -1,0 +1,8 @@
+{
+  "name": "userscripts-qa",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "acorn": "8.15.0"
+  }
+}

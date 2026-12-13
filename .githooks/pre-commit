@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+'use strict';
+
+const { execFileSync, spawnSync } = require('node:child_process');
+
+const git = (...args) => execFileSync('git', args, { maxBuffer: 32 * 1024 * 1024 });
+
+try {
+  const paths = git('diff', '--cached', '--name-only', '-z', '--diff-filter=ACMRT', '--', '*.user.js')
+    .toString('utf8').split('\0').filter(Boolean);
+
+  for (const path of paths) {
+    // Read the index: a partial stage can differ from the working file.
+    const source = git('cat-file', 'blob', `:${path}`);
+    const check = spawnSync(process.execPath, ['--check', '-'], { input: source });
+    if (check.error) throw check.error;
+    if (check.status !== 0) {
+      console.error(`Syntax check failed for staged userscript ${JSON.stringify(path)}.`);
+      if (check.stderr?.length) process.stderr.write(check.stderr);
+      process.exitCode = 1;
+    }
+  }
+} catch (error) {
+  console.error(`Unable to check staged userscripts: ${error.message}`);
+  process.exitCode = 1;
+}
