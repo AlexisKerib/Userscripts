@@ -1,3 +1,7 @@
+## 共通開發規範
+
+實作及審查前讀取 [Code Standards](docs/code-standards.md) 與 [LESSONS](LESSONS.md)。兩份文件定義共通開發行為與歷史教訓；下方既有專案規則及安全、驗收限制繼續適用。
+
 # AGENTS.md
 
 Follow the UNIX philosophy. Make each script do one thing well and compose through simple interfaces.
