@@ -8,3 +8,4 @@ Record why a consequential choice was made, not what each line of code does. Kee
 - [0004 — Google Maps native road rendering](0004-google-maps-native-dark-map.md)
 - [0005 — Google Maps UI isolation](0005-google-maps-ui-isolation.md)
 - [0006 — Evidence-gated YouTube Finder matching and handoff](0006-youtube-finder-matching-and-handoff.md)
+- [0007 — Keep PTT reading scores separate from manual lists](0007-ptt-jev-reviews.md)
